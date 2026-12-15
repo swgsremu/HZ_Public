@@ -1,0 +1,20 @@
+# Dockerfile plugin build stage addition
+# Add this to the Dockerfile after the main server build
+
+# Build CSR Monitor Plugin (in builder stage)
+WORKDIR /srswgemu2/plugins/csr-monitor
+RUN if [ -f "build.sh" ]; then \
+        echo "Building CSR Monitor plugin..." && \
+        ./build.sh && \
+        echo "CSR Monitor plugin built successfully"; \
+    else \
+        echo "CSR Monitor plugin not found, skipping..."; \
+    fi
+
+# In the runtime stage, add after copying the core3 binary:
+# Copy plugin if it exists
+RUN mkdir -p ${HOME_DIR}/MMOCoreORB/bin/plugins
+COPY --from=builder --chown=${RUN_USER}:${RUN_USER} /srswgemu2/MMOCoreORB/bin/plugins/*.so ${HOME_DIR}/MMOCoreORB/bin/plugins/ 2>/dev/null || true
+
+# Copy plugin configuration if it exists
+COPY --from=builder --chown=${RUN_USER}:${RUN_USER} /srswgemu2/MMOCoreORB/bin/conf/csr-monitor.conf ${HOME_DIR}/MMOCoreORB/bin/conf/ 2>/dev/null || true

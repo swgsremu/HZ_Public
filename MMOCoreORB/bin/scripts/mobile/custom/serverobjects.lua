@@ -1,0 +1,2 @@
+-- test --
+-- includeFile("custom/mysterious_trader.lua")

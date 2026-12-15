@@ -1,0 +1,5 @@
+{
+    "cmake.sourceDirectory": "${workspaceFolder}/MMOCoreORB",
+    "cmake.ignoreCMakeListsMissing": true,
+    "git.ignoreLimitWarning": true
+}

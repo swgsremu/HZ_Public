@@ -1,0 +1,22 @@
+/*
+				Copyright <SWGEmu>
+		See file COPYING for copying conditions.
+*/
+
+package server.zone.managers.mission;
+
+import engine.core.ManagedObject;
+import engine.util.Observer;
+import engine.util.Observable;
+
+class AutoBountyHunterObserver extends Observer {
+	protected unsigned long targetId;
+	protected unsigned long hunterId;
+
+	public AutoBountyHunterObserver(unsigned long target, unsigned long hunter) {
+		targetId = target;
+		hunterId = hunter;
+	}
+
+	public native int notifyObserverEvent(unsigned int eventType, Observable observable, ManagedObject arg1, long arg2);
+}

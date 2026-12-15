@@ -1,0 +1,133 @@
+/*
+				Copyright <SWGEmu>
+		See file COPYING for copying conditions.*/
+
+package server.zone.srcustom.objects.intangible.structure.StructureControlDevice;
+
+import server.zone.objects.intangible.ControlDevice;
+import server.zone.objects.creature.CreatureObject;
+import server.zone.objects.structure.StructureObject;
+import server.zone.objects.building.BuildingObject;
+import server.zone.packets.object.ObjectMenuResponse;
+import server.zone.packets.scene.AttributeListMessage;
+import system.util.ArrayList;
+import server.zone.ZoneServer;
+
+class StructureControlDevice extends ControlDevice {
+	private float positionX;
+	private float positionY;
+	private int directionAngle;
+	private boolean isUnpacking; // Flag to track if structure is currently being unpacked
+	
+	@dereferenced
+	private ArrayList<unsigned long> packedItemIds; // Store object IDs
+	
+	@dereferenced
+	private ArrayList<int> packedItemCells; // Store cell numbers
+	
+	@dereferenced
+	private ArrayList<float> packedItemPosX; // Store X positions
+	
+	@dereferenced
+	private ArrayList<float> packedItemPosY; // Store Y positions
+	
+	@dereferenced
+	private ArrayList<float> packedItemPosZ; // Store Z positions
+	
+	@dereferenced
+	private ArrayList<float> packedItemDirs; // Store direction angles
+
+	public StructureControlDevice() {
+		Logger.setLoggingName("StructureControlDevice");
+		Logger.setLogging(false);
+		Logger.setGlobalLogging(true);
+		
+		positionX = 0.0;
+		positionY = 0.0;
+		directionAngle = 0;
+		isUnpacking = false;
+		
+		// Initialize all the ArrayLists
+		packedItemIds.removeAll(); 
+		packedItemCells.removeAll();
+		packedItemPosX.removeAll();
+		packedItemPosY.removeAll();
+		packedItemPosZ.removeAll();
+		packedItemDirs.removeAll();
+	}
+
+	/**
+	 * Fills the radial options, needs to be overriden
+	 * @pre { this object is locked }
+	 * @post { this object is locked, menuResponse is complete}
+	 * @param menuResponse ObjectMenuResponse that will be sent to the client
+	 */
+	@local
+	@dirty
+	public native void fillObjectMenuResponse(ObjectMenuResponse menuResponse, CreatureObject player);
+
+	/**
+	 * Handles the radial selection sent by the client, must be overriden by inherited objects
+	 * @pre { this object is locked, player is locked }
+	 * @post { this object is locked, player is locked }
+	 * @param player CreatureObject that selected the option
+	 * @param selectedID selected menu id
+	 * @returns 0 if successfull
+	 */
+	public native int handleObjectMenuSelect(CreatureObject player, byte selectedID);
+
+	@local
+	@dirty
+	public native void placeStructureMode(CreatureObject player, StructureObject structure);
+
+	public native int placeStructure(CreatureObject creature, float x, float y, int angle);
+	public native int notifyStructurePlaced(CreatureObject creature, StructureObject structure);
+	public native void completeStructurePlacement(CreatureObject player);
+	
+	/**
+	 * Collects items from a building before pack-up
+	 * @param building The building to collect items from
+	 * @param zoneServer The zone server reference
+	 * @return True if items were collected successfully
+	 */
+	public native boolean collectItems(BuildingObject building, ZoneServer zoneServer);
+	
+	/**
+	 * Restores items to a building after unpack
+	 * @param building The building to restore items to
+	 * @param zoneServer The zone server containing the objects
+	 * @return True if items were restored successfully
+	 */
+	public native boolean restoreItems(BuildingObject building, ZoneServer zoneServer);
+
+	public native void storeObject(CreatureObject player, boolean force = false);
+
+	/**
+	 * Fills the attribute list message options that are sent to player creature
+	 * @pre { }
+	 * @post { }
+	 * @param msg attribute list message with the attributes
+	 * @param object player creature to which the message is sent
+	 */
+	@local
+	@dirty
+	public native void fillAttributeList(AttributeListMessage msg, CreatureObject object);
+
+	/**
+	 * Clears all packed item data after restoration
+	 */
+	public native void clearPackedItems();
+	
+	@dirty
+	public boolean isStructureControlDevice() {
+		return true;
+	}
+	
+	/**
+	 * Resets the unpacking flag to false
+	 * Used to handle error cases and ensure the device can be used again
+	 */
+	public void resetUnpackingFlag() {
+		isUnpacking = false;
+	}
+}

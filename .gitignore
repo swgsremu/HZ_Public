@@ -1,0 +1,35 @@
+MMOEngine
+luacov.report.out
+luacov.stats.out
+.DS_Store
+.cache
+compile_commands.json
+
+# Docker configuration
+srdocker/.env
+srdocker/deploy_key
+srdocker/deploy_key.pub
+srdocker/deploy_key/
+build
+
+# Local-only Caldoth/test harness (do not commit)
+local-test/
+MMOCoreORB/bin/scripts/managers/resource_manager_spawns.lua
+MMOCoreORB/bin/*screenlog*.gz
+MMOCoreORB/bin/scripts/managers/ghoutput.xml
+MMOCoreORB/.vscode/c_cpp_properties.json
+tre/
+
+# Keep integrated engine3 tracked (formerly a submodule)
+!MMOCoreORB/utils/engine3/
+!MMOCoreORB/utils/engine3/**
+
+# Portal artifacts
+__pycache__/
+portal/.secret_key
+portal/static/EavaansTestGalaxy.exe
+portal/static/EavaansTestGalaxy_Setup.exe
+portal/static/Ent_Update.tre
+portal/static/SR2_ClientFix.tre
+portal_proxy.py
+MMOCoreORB/bin/scripts/custom_scripts/object/tangible/terminal/builder_terminal_modules/

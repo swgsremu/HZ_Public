@@ -1,0 +1,24 @@
+/*
+				Copyright <SWGEmu>
+		See file COPYING for copying conditions.*/
+
+package server.zone.objects.creature.buffs;
+
+import server.zone.objects.creature.buffs.PrivateSkillMultiplierBuff;
+import server.zone.objects.creature.CreatureObject;
+
+// Outgoing-damage penalty buff used by Force Run 2/3. It behaves exactly like a
+// PrivateSkillMultiplierBuff while active, but starts the shared Force Run reuse cooldown the moment
+// it is removed. Because removal always happens when Force Run ends (natural expiry, dispel, death),
+// the cooldown is anchored precisely to when the run stops, even on early termination.
+@json
+class ForceRunDamageBuff extends PrivateSkillMultiplierBuff {
+	public static final int FORCE_RUN_REUSE_COOLDOWN_MS = 90000;
+
+	public ForceRunDamageBuff(CreatureObject creo, unsigned int buffcrc, float duration, int bufftype) {
+		super(creo, buffcrc, duration, bufftype);
+	}
+
+	@preLocked
+	public native void deactivate(boolean removeModifiers);
+}

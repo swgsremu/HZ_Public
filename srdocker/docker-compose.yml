@@ -1,0 +1,39 @@
+services:
+  # SWGEmu server
+  srswgemu:
+    # Use the pre-built image from Docker Hub - no need to build locally
+    image: ${DOCKER_USERNAME:-thomasholter}/srswgemu2:${DOCKER_TAG:-latest}
+    container_name: srswgemu
+    environment:
+      TRE_PATH: /home/swgemu/tre
+      LUA_PATH: /home/swgemu/MMOCoreORB/bin/scripts/?.lua;/home/swgemu/MMOCoreORB/bin/scripts/?/init.lua;${LUA_PATH:-;}
+      # CSR Plugin Redis Configuration
+      CSR_REDIS_HOST: srswgemu-redis
+      CSR_REDIS_PORT: 6379
+      CSR_REDIS_PASSWORD: srswgemu-redis-pass
+    ports:
+      - "44455:44455/tcp"  # Status port
+      - "44453:44453/udp"  # Login port
+      - "44462:44462/udp"  # Ping port
+      - "44463:44463/udp"  # Zone server port
+    volumes:
+      - ${TRE_FILES_PATH:-/home/thomas/Documents/tre}:/home/swgemu/tre  # Mount your TRE files here
+      - ${CONFIG_FILE:-./config.lua}:/home/swgemu/MMOCoreORB/bin/conf/config.lua  # Mount configuration file directly
+      - ${CONFIG_FILE:-./custom/config.lua}:/home/swgemu/MMOCoreORB/bin/conf/custom/config.lua  # Mount configuration file directly
+      - berkeley-db:/home/swgemu/MMOCoreORB/bin/databases  # Mount Berkeley DB files for persistence
+      - ${CONFIG_FILE:-./resource_manager_spawns.lua}:/home/swgemu/MMOCoreORB/bin/scripts/managers/resource_manager_spawns.lua  # Mount resource manager spawns file
+      - ${CONFIG_FILE:-./ghoutput.xml}:/home/swgemu/MMOCoreORB/bin/scripts/managers/ghoutput.xml  # Mount resource manager spawns file
+    networks:
+      - srswgemu2_default
+    # restart: unless-stopped  # Commented out for debugging
+
+secrets:
+  deploy_key:
+    file: ${SSH_KEY_PATH:-~/.ssh/id_ed25519}
+
+networks:
+  srswgemu2_default:
+    external: true
+
+volumes:
+  berkeley-db:  # Named volume for Berkeley DB persistence

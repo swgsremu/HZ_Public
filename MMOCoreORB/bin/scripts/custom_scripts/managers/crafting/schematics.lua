@@ -1,0 +1,2 @@
+﻿-- Public AGPL tree: intentional empty overlay.
+-- Private custom content, companions, and storylines are not published here.

@@ -1,0 +1,328 @@
+/*
+ * WearableObjectImplementation.cpp
+ *
+ *  Created on: 02/08/2009
+ *      Author: victor
+ */
+
+#include "server/zone/objects/tangible/wearables/WearableObject.h"
+#include "server/zone/objects/creature/CreatureObject.h"
+#include "server/zone/objects/manufactureschematic/craftingvalues/CraftingValues.h"
+#include "server/zone/objects/manufactureschematic/ManufactureSchematic.h"
+#include "server/zone/objects/draftschematic/DraftSchematic.h"
+#include "server/zone/objects/tangible/attachment/Attachment.h"
+#include "server/zone/managers/skill/SkillModManager.h"
+#include "server/zone/objects/tangible/wearables/ModSortingHelper.h"
+#include "server/zone/objects/transaction/TransactionLog.h"
+
+void WearableObjectImplementation::initializeTransientMembers() {
+	TangibleObjectImplementation::initializeTransientMembers();
+
+	// Wearable has too many attachments on it for the allowed socket count
+	while (usedSocketCount > socketCount && wearableSkillMods.size() > 0) {
+		wearableSkillMods.removeElementAt(wearableSkillMods.size() - 1);
+
+		usedSocketCount--;
+	}
+}
+
+void WearableObjectImplementation::fillAttributeList(AttributeListMessage* alm, CreatureObject* object) {
+	TangibleObjectImplementation::fillAttributeList(alm, object);
+
+	for(int i = 0; i < wearableSkillMods.size(); ++i) {
+		String key = wearableSkillMods.elementAt(i).getKey();
+		String statname = "cat_skill_mod_bonus.@stat_n:" + key;
+		int value = wearableSkillMods.get(key);
+
+		if (value > 0)
+			alm->insertAttribute(statname, value);
+	}
+
+	//Anti Decay Kit
+	if (hasAntiDecayKit() && !isArmorObject()){
+		alm->insertAttribute("@veteran_new:antidecay_examine_title", "@veteran_new:antidecay_examine_text");
+	}
+
+}
+
+void WearableObjectImplementation::updateCraftingValues(CraftingValues* values, bool initialUpdate) {
+	/*
+	 * Values available:	Range:
+	 * sockets				0-0(novice artisan) (Don't use)
+	 * hitpoints			1000-1000 (Don't Use)
+	 */
+	if (initialUpdate) {
+		if(values->hasExperimentalAttribute("sockets") && values->getCurrentValue("sockets") >= 0)
+			generateSockets(values);
+	}
+}
+
+void WearableObjectImplementation::generateSockets(CraftingValues* craftingValues) {
+	if (socketsGenerated) {
+		return;
+	}
+
+	int skill = 0;
+	int luck = 0;
+	int socketBonus = 0;
+
+	if (craftingValues != nullptr) {
+		ManagedReference<ManufactureSchematic*> manuSchematic = craftingValues->getManufactureSchematic();
+
+		if (manuSchematic != nullptr) {
+			ManagedReference<DraftSchematic*> draftSchematic = manuSchematic->getDraftSchematic();
+			ManagedReference<CreatureObject*> player = manuSchematic->getCrafter().get();
+
+			if (player != nullptr && draftSchematic != nullptr) {
+				String assemblySkill = draftSchematic->getAssemblySkill();
+
+				skill = player->getSkillMod(assemblySkill);
+
+				if (MIN_SOCKET_MOD > skill)
+					return;
+
+				luck = System::random(player->getSkillMod("luck") + player->getSkillMod("force_luck"));
+
+				// Socket Bonus passive: each owned box of the tailor "production" line /
+				// armorsmith "complexity" line (+ that profession's master box) adds to
+				// socket yield. Derived from skill membership (hasSkill) rather than a
+				// granted skill mod, so the mechanic needs no skills.iff / TRE change --
+				// a separate TRE only adds the cosmetic "+Socket Bonus" examine line.
+				// Count only the box line whose profession matches the draft assemblySkill,
+				// so a hybrid tailor/armorsmith does not stack both professions' bonuses
+				// (general_assembly items earn no bonus).
+				if (assemblySkill == "clothing_assembly") {
+					static const char* tailorBoxes[] = {
+						"crafting_tailor_master",        "crafting_tailor_production_01",
+						"crafting_tailor_production_02", "crafting_tailor_production_03",
+						"crafting_tailor_production_04"
+					};
+
+					for (const char* box : tailorBoxes) {
+						if (player->hasSkill(box))
+							socketBonus += 20;
+					}
+				} else if (assemblySkill == "armor_assembly") {
+					static const char* armorBoxes[] = {
+						"crafting_armorsmith_master",        "crafting_armorsmith_complexity_01",
+						"crafting_armorsmith_complexity_02", "crafting_armorsmith_complexity_03",
+						"crafting_armorsmith_complexity_04"
+					};
+
+					for (const char* box : armorBoxes) {
+						if (player->hasSkill(box))
+							socketBonus += 20;
+					}
+				}
+			}
+		}
+	}
+
+	skill -= MIN_SOCKET_MOD;
+	int bonusMod = 65 - skill;
+
+	if (bonusMod <= 0) {
+		bonusMod = 0;
+	} else {
+		bonusMod = System::random(bonusMod);
+	}
+
+	int skillAdjust = skill + System::random(luck) + bonusMod;
+	int maxMod = 65 + System::random(skill);
+
+	float randomSkill = System::random(skillAdjust) * 10;
+	float roll = randomSkill / (400.f + maxMod);
+
+	float generatedCount = roll * MAXSOCKETS;
+
+	float bonusChance = 0.0f;
+	if (skill > 0) {
+		// Scale bonusChance up to 70% as skill increases
+		bonusChance = ((float)skill / ((float)skill + 65.0f)) * 70.0f;
+		if (bonusChance > 70.0f) bonusChance = 70.0f;
+	}
+	if (generatedCount > 3 && generatedCount <= 3.75f) {
+		generatedCount = floor(generatedCount);
+		if (System::random(100) < (int)bonusChance) {
+			generatedCount = MAXSOCKETS;
+		}
+	} else if (generatedCount > MAXSOCKETS) {
+		generatedCount = MAXSOCKETS;
+	}
+	usedSocketCount = 0;
+	socketCount = (int)generatedCount;
+
+	// Socket Bonus passive: raise socket yield for crafters who own the socket_bonus
+	// skill boxes. No-op when socketBonus == 0, so unskilled / non-master crafters are
+	// byte-identical to before. At full bonus (100) a master reaches P(>=1)=100%,
+	// P(>=2)=89%, P(>=3)=86%, P(=4)=82%. max() never reduces the legacy result.
+	if (socketBonus > 0) {
+		float f = socketBonus / 100.0f;
+		if (f > 1.0f)
+			f = 1.0f;
+
+		int r = System::random(10000);
+		int bonusCount = 0;
+
+		if (r < (int)(f * 10000)) bonusCount = 1;
+		if (r < (int)(f *  8940)) bonusCount = 2;
+		if (r < (int)(f *  8570)) bonusCount = 3;
+		if (r < (int)(f *  8240)) bonusCount = 4;
+
+		if (bonusCount > socketCount)
+			socketCount = bonusCount;
+	}
+
+	socketsGenerated = true;
+
+	return;
+}
+
+void WearableObjectImplementation::applyAttachment(CreatureObject* player, Attachment* attachment) {
+	if (attachment == nullptr || !isASubChildOf(player)) {
+		return;
+	}
+
+	if (getRemainingSockets() < 1 || wearableSkillMods.size() > 5) {
+		return;
+	}
+
+	if (isEquipped()) {
+		removeSkillModsFrom(player);
+	}
+
+	Locker clocker(attachment, player);
+
+	SortedVector<ModSortingHelper> sortedMods;
+	VectorMap<String, int>* skillModifiers = attachment->getSkillMods();
+
+	for (int i = 0; i < skillModifiers->size(); i++) {
+		auto key = skillModifiers->elementAt(i).getKey();
+		auto value = skillModifiers->elementAt(i).getValue();
+
+		sortedMods.put(ModSortingHelper(key, value));
+	}
+
+	// Select the next mod in the SEA, sorted high-to-low. If that skill mod is already on the
+	// wearable, with higher or equal value, don't apply and continue. Break once one mod
+	// is applied.
+	for (int i = 0; i < sortedMods.size(); i++) {
+		String modName = sortedMods.elementAt(i).getKey();
+		int modValue = sortedMods.elementAt(i).getValue();
+
+		int existingValue = -26;
+
+		if (wearableSkillMods.contains(modName)) {
+			existingValue = wearableSkillMods.get(modName);
+		}
+
+		if (modValue > existingValue) {
+			wearableSkillMods.put(modName, modValue);
+			break;
+		}
+	}
+
+	usedSocketCount++;
+	addMagicBit(true);
+
+	TransactionLog trx(player, asSceneObject(), attachment, TrxCode::APPLYATTACHMENT);
+
+	if (trx.isVerbose()) {
+		// Force a synchronous export because the object will be deleted before we can export it!
+		trx.addRelatedObject(attachment, true);
+		trx.setExportRelatedObjects(true);
+		trx.exportRelated();
+	}
+
+	trx.addState("subjectSkillModMap", sortedMods);
+	trx.addState("dstSkillModMap", wearableSkillMods);
+
+	attachment->destroyObjectFromWorld(true);
+	attachment->destroyObjectFromDatabase(true);
+
+	if (isEquipped()) {
+		applySkillModsTo(player);
+	}
+}
+// SR2 - Checking if item is broken before applying skill mods
+void WearableObjectImplementation::applySkillModsTo(CreatureObject* creature) const {
+	if (creature == nullptr || isBroken()) {
+		return;
+	}
+
+	for (int i = 0; i < wearableSkillMods.size(); ++i) {
+		String name = wearableSkillMods.elementAt(i).getKey();
+		int value = wearableSkillMods.get(name);
+
+		if (!SkillModManager::instance()->isWearableModDisabled(name))
+		{
+			creature->addSkillMod(SkillModManager::WEARABLE, name, value, true);
+			creature->updateSpeedAndAccelerationMods();
+		}
+	}
+
+	SkillModManager::instance()->verifyWearableSkillMods(creature);
+}
+// SR2 - Checking if item is broken before removing, or if it just broke. 
+void WearableObjectImplementation::removeSkillModsFrom(CreatureObject* creature, bool justBroken) {
+	if (creature == nullptr) {
+		return;
+	}
+	if (isBroken() && !justBroken) {
+		return;
+	}
+
+	for (int i = 0; i < wearableSkillMods.size(); ++i) {
+		String name = wearableSkillMods.elementAt(i).getKey();
+		int value = wearableSkillMods.get(name);
+		if (!SkillModManager::instance()->isWearableModDisabled(name))
+		{
+			creature->removeSkillMod(SkillModManager::WEARABLE, name, value, true);
+			creature->updateSpeedAndAccelerationMods();
+		}
+	}
+
+	SkillModManager::instance()->verifyWearableSkillMods(creature);
+}
+
+bool WearableObjectImplementation::isEquipped() {
+	ManagedReference<SceneObject*> parent = getParent().get();
+	if (parent != nullptr && parent->isPlayerCreature())
+		return true;
+
+	return false;
+}
+
+String WearableObjectImplementation::repairAttempt(int repairChance) {
+	CreatureObject* player = nullptr;
+	ManagedReference<SceneObject*> parent = getParent();
+	if (parent != nullptr && parent->isPlayerCreature()) {
+    	player = cast<CreatureObject*>(parent.get());
+	}
+	
+	String message = "@error_message:";
+
+	if(repairChance < 25) {
+		message += "sys_repair_failed";
+		if (isEquipped()){
+			removeSkillModsFrom(player);
+		}
+		setMaxCondition(1, true);
+		setConditionDamage(0, true);
+	} else if(repairChance < 50) {
+		message += "sys_repair_imperfect";
+		setMaxCondition(getMaxCondition() * .65f, true);
+		setConditionDamage(0, true);
+	} else if(repairChance < 75) {
+		setMaxCondition(getMaxCondition() * .80f, true);
+		setConditionDamage(0, true);
+		message += "sys_repair_slight";
+	} else {
+		setMaxCondition(getMaxCondition() * .95f, true);
+		setConditionDamage(0, true);
+		message += "sys_repair_perfect";
+	}
+
+	return message;
+}
+

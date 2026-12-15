@@ -1,0 +1,30 @@
+/*
+				Copyright <SWGEmu>
+		See file COPYING for copying conditions.*/
+
+package server.zone.objects.intangible;
+
+import server.zone.objects.intangible.IntangibleObject;
+
+@json
+class GuildControlDevice extends IntangibleObject {
+	public GuildControlDevice() {
+		Logger.setLoggingName("GuildControlDevice");
+	}
+
+	public void initializeTransientMembers() {
+		super.initializeTransientMembers();
+
+		Logger.setLoggingName("GuildControlDevice");
+	}
+
+	@dirty
+	public boolean isGuildTerminal() {
+		return true;
+	}
+
+	@dirty
+	public boolean isGuildControlDevice() {
+		return true;
+	}
+}

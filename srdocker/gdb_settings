@@ -1,0 +1,86 @@
+set print asm-demangle on
+set pagination off
+set history save on
+set history size 1000
+set history filename ~/.gdb_history
+set history remove-duplicates 20
+set unwindonsignal on
+set print elements 0
+set print frame-arguments all
+set print pretty on
+
+define hook-quit
+    set confirm off
+end
+
+# Handle SIGSEGV (segmentation fault)
+handle SIGSEGV print nopass
+catch signal SIGSEGV
+commands
+set trace-commands on
+set logging file crash_sigsegv.log
+set logging overwrite on
+set logging on
+echo \n=== CRASH REPORT - SEGMENTATION FAULT ===\n
+shell echo "[$(date '+%Y-%m-%d %H:%M:%S')] SIGSEGV Caught" >> crash.log
+echo \n=== FULL BACKTRACE ===\n
+bt full
+echo \n=== THREAD INFO ===\n
+info threads
+echo \n=== ALL THREADS BACKTRACE ===\n
+thread apply all bt
+echo \n=== REGISTERS ===\n
+info registers
+set logging off
+shell echo "Crash log saved to: crash_sigsegv.log" >> crash.log
+set trace-commands off
+end
+
+# Handle SIGABRT (abort signal)
+handle SIGABRT print nopass
+catch signal SIGABRT
+commands
+set trace-commands on
+set logging file crash_sigabrt.log
+set logging overwrite on
+set logging on
+echo \n=== CRASH REPORT - ABORT SIGNAL ===\n
+shell echo "[$(date '+%Y-%m-%d %H:%M:%S')] SIGABRT Caught" >> crash.log
+echo \n=== FULL BACKTRACE ===\n
+bt full
+echo \n=== THREAD INFO ===\n
+info threads
+echo \n=== ALL THREADS BACKTRACE ===\n
+thread apply all bt
+echo \n=== REGISTERS ===\n
+info registers
+set logging off
+shell echo "Crash log saved to: crash_sigabrt.log" >> crash.log
+set trace-commands off
+end
+
+# Handle SIGILL (illegal instruction)
+handle SIGILL print nopass
+catch signal SIGILL
+commands
+set trace-commands on
+set logging file crash_sigill.log
+set logging overwrite on
+set logging on
+echo \n=== CRASH REPORT - ILLEGAL INSTRUCTION ===\n
+shell echo "[$(date '+%Y-%m-%d %H:%M:%S')] SIGILL Caught" >> crash.log
+echo \n=== FULL BACKTRACE ===\n
+bt full
+echo \n=== THREAD INFO ===\n
+info threads
+echo \n=== ALL THREADS BACKTRACE ===\n
+thread apply all bt
+echo \n=== REGISTERS ===\n
+info registers
+set logging off
+shell echo "Crash log saved to: crash_sigill.log" >> crash.log
+set trace-commands off
+end
+
+# Run with the reloadstrings argument
+run reloadstrings
